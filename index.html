@@ -96,6 +96,11 @@ button.sec:hover,.botao.sec:hover{background:var(--fundo)}
 .tabela th{background:var(--cab);font-weight:700;text-align:left;padding:6px 8px;border:1px solid var(--linha)}
 .tabela td{padding:6px 8px;border:1px solid var(--linha);vertical-align:top}
 .tabela-w{overflow-x:auto}
+.tabela .mono{font-family:var(--fm);font-weight:700;letter-spacing:.04em;white-space:nowrap}
+.propriedade{border:2px solid var(--tinta);padding:12px 14px;margin-top:16px}
+.propriedade h4{font-size:12px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--cinza);margin-bottom:4px}
+.propriedade p{font-size:15.5px;font-weight:700;color:var(--tinta);line-height:1.5}
+.lista{margin:0 0 0 18px;font-size:14px}
 .vazio{font-size:13px;color:var(--cinza);font-style:italic}
 .acoes{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
 .consultado{font-size:12px;color:var(--claro);margin-top:14px}
@@ -281,6 +286,7 @@ function desenhar(d, cod, k){
   const rev = d.situacao === 'revogado';
   const confere = k ? (k === String(d.controle || '').toUpperCase()) : null;
   const dd = d.dados || {}, ev = dd.evento || {};
+  const man = d.tipo === 'manifesto', mv = d.movimentacao || {};
   const selo = rev
     ? `<div class="selo bad"><span class="marca" aria-hidden="true">✕</span><div><h3>Documento revogado</h3>
         <p>Este documento foi emitido pelo SOMA, mas foi <b>revogado</b> em ${esc(momento(d.revogado_em))}${d.revogado_motivo
@@ -289,14 +295,33 @@ function desenhar(d, cod, k){
       ? `<div class="selo bad"><span class="marca" aria-hidden="true">✕</span><div><h3>O código de controle não confere</h3>
           <p>Existe um documento emitido com este código verificador, mas o código de controle informado (<b>${esc(k)}</b>) não é o
             dele. O documento apresentado foi alterado — compare-o com os dados abaixo.</p></div></div>`
+      : man && mv.estado === 'concluida'
+        ? `<div class="selo warn"><span class="marca" aria-hidden="true">!</span><div><h3>Movimentação encerrada</h3>
+            <p>Manifesto autêntico, emitido pelo SOMA, mas a movimentação já terminou: o retorno dos bens foi registrado em
+              ${esc(momento(mv.retornada_em))}. Ele não autoriza nova saída.</p></div></div>`
+      : man
+        ? `<div class="selo ok"><span class="marca" aria-hidden="true">✓</span><div><h3>Movimentação autorizada</h3>
+            <p>Manifesto autêntico e em vigor${confere ? ', com o código de controle conferido' : ''}: a saída dos bens abaixo foi aprovada
+              pela NeuroDynamics PD&amp;I até ${esc(dataBR(mv.prazo || dd.prazo))}. Os bens pertencem à NeuroDynamics, não à UFMG.
+              Confira se o que está impresso corresponde ao que se vê abaixo.</p></div></div>`
       : `<div class="selo ok"><span class="marca" aria-hidden="true">✓</span><div><h3>Documento autêntico</h3>
           <p>Documento emitido pelo SOMA e válido${confere ? ', com o código de controle conferido' : ''}. Confira se o que está
             impresso corresponde ao que se vê abaixo.</p></div></div>`;
+  const situacaoMov = !man ? null : mv.substituto ? `Prorrogada: o manifesto que vale é o <span class="mono">${esc(mv.substituto)}</span>`
+    : mv.estado === 'concluida' ? `Concluída, retorno registrado em ${esc(momento(mv.retornada_em))}`
+    : ['cancelada', 'expirada', 'recusada'].includes(mv.estado) ? ({ cancelada:'Cancelada', expirada:'Expirada sem saída', recusada:'Recusada' })[mv.estado]
+    : mv.saida_em ? `<b style="color:var(--ok)">Em andamento</b>: saída registrada em ${esc(momento(mv.saida_em))}; retorno até ${esc(dataBR(mv.prazo || dd.prazo))}`
+    : `<b style="color:var(--ok)">Aprovada</b>, saída ainda não registrada; retorno até ${esc(dataBR(mv.prazo || dd.prazo))}`;
   const linhas = [
     ['Documento', `<span class="mono">${esc(d.documento)}</span>${d.revisao ? ' · Rev. ' + esc(d.revisao) : ''}`],
     ['Espécie', esc(d.titulo || '')],
     ['Emitente', `NeuroDynamics PD&amp;I${d.emissor ? ' — ' + esc(d.emissor) : ''}`],
-    [d.tipo === 'participacao' ? 'Participante' : 'Titular', esc(String(d.titular || dd.nome || '').toUpperCase())],
+    ...(man ? [['Movimentação', `Nº ${esc(dd.numero)}${dd.registro ? ` · bem principal <span class="mono">${esc(dd.registro)}</span>` : ''}`],
+      ['Proprietária dos bens', (dd.itens || []).some(i => i.tipo_bem === 'comodato') ? 'Ver a declaração abaixo' : '<b>NeuroDynamics PD&amp;I</b> (não pertencem à UFMG)'],
+      ['Trajeto', `${esc(dd.origem || 'sem local')} → ${esc(dd.destino || '')}`],
+      ['Responsável pela movimentação', esc(dd.responsavel_mov || '')],
+      ['Movimentação agora', situacaoMov]]
+    : [[d.tipo === 'participacao' ? 'Participante' : 'Titular', esc(String(d.titular || dd.nome || '').toUpperCase())]]),
     ...(d.tipo === 'vinculo' && dd.cpf ? [['CPF', `<span class="mono">${esc(dd.cpf)}</span>`]] : []),
     ...(d.tipo === 'participacao' ? [['Evento', `${esc(ev.nome || '')}${ev.codigo ? ` <span class="mono">(${esc(ev.codigo)})</span>` : ''}`],
       ['Período', esc(periodo(ev.data_inicio, ev.data_fim))], ['Horas', esc(horas(dd.horas))]] : []),
@@ -304,7 +329,7 @@ function desenhar(d, cod, k){
     ['Código verificador', `<span class="mono">${esc(d.codigo)}</span>`],
     ['Código de controle', `<span class="mono">${esc(d.controle)}</span>${confere === true ? '<span class="confere ok">✓ confere com o informado</span>'
       : confere === false ? `<span class="confere bad">✕ não confere com o informado (${esc(k)})</span>` : ''}`],
-    ['Situação', rev ? `<b style="color:var(--bad)">Revogado</b> em ${esc(momento(d.revogado_em))}` : '<b style="color:var(--ok)">Válido</b>']
+    ['Situação do documento', rev ? `<b style="color:var(--bad)">Revogado</b> em ${esc(momento(d.revogado_em))}` : '<b style="color:var(--ok)">Válido</b>']
   ];
   box.innerHTML = `${selo}
     <table class="ficha"><tbody>${linhas.map(([a, b]) => `<tr><th scope="row">${a}</th><td>${b}</td></tr>`).join('')}</tbody></table>
@@ -315,7 +340,8 @@ function desenhar(d, cod, k){
       <button type="button" class="sec" onclick="novaConsulta()">Nova consulta</button>
     </div>
     <p class="consultado">Consulta feita em ${esc(momento(new Date().toISOString()))}.</p>`;
-  impresso(cod, rev ? 'documento revogado' : confere === false ? 'código de controle não confere' : 'documento autêntico');
+  impresso(cod, rev ? 'documento revogado' : confere === false ? 'código de controle não confere' : man && mv.estado === 'concluida' ? 'manifesto autêntico, movimentação encerrada'
+    : man ? 'manifesto autêntico, movimentação autorizada' : 'documento autêntico');
   conteudo(d);
 }
 
@@ -324,6 +350,7 @@ function desenhar(d, cod, k){
 async function conteudo(d){
   const el = $('#declarado'); if (!el) return;
   const dd = d.dados || {};
+  if (d.tipo === 'manifesto') return el.innerHTML = manifesto(dd);
   let frase = '';
   try{
     await precisaDocNRO();
@@ -343,6 +370,33 @@ async function conteudo(d){
       <td>${esc(v.papel || 'Participante')}</td><td>${esc(horas(v.horas))}</td></tr>`).join('')}</tbody></table></div>` : '<p class="vazio">Nenhum até a data de emissão.</p>'}`;
   }
   el.innerHTML = h;
+}
+
+/* O manifesto de movimentação de patrimônio: de quem são os bens (em
+   destaque, para a portaria), os bens e as aprovações. O texto da
+   propriedade é o do PDF (doc-nro.js); sem ele, o mesmo, daqui. */
+const TIPO_BEM = { equipe:'Equipe', pessoal:'Pessoal', comodato:'Comodato' };
+function propriedade(itens){
+  if (window.DocNRO?.propriedadeManifesto) return DocNRO.propriedadeManifesto(itens);
+  const com = itens.filter(i => i.tipo_bem === 'comodato');
+  const nd = 'Os bens relacionados neste manifesto pertencem exclusivamente à NeuroDynamics PD&I. Não pertencem à UFMG nem a nenhuma outra instituição.';
+  if (!com.length) return nd;
+  const orgs = [...new Set(com.map(i => i.organizacao).filter(Boolean))].join(', ') || 'outra organização';
+  return `Os bens em comodato pertencem a ${orgs}, com o número patrimonial indicado, e estão sob guarda da NeuroDynamics PD&I, que responde por eles e autoriza esta movimentação.`
+    + (com.length < itens.length ? ' Os demais pertencem exclusivamente à NeuroDynamics PD&I e não pertencem à UFMG nem a nenhuma outra instituição.' : '');
+}
+function manifesto(dd){
+  const itens = dd.itens || [];
+  const apr = [[dd.aprovada_responsavel_por, dd.aprovada_responsavel_em, 'responsável pelo bem'], [dd.aprovada_coordenacao_por, dd.aprovada_coordenacao_em, 'NRO_COORD_OFFICE']]
+    .filter(([, em]) => em);
+  return `<div class="propriedade"><h4>Propriedade dos bens</h4><p>${esc(propriedade(itens))}</p></div>
+    <p class="tabela-t">Bens (${itens.length})</p><div class="tabela-w"><table class="tabela"><thead><tr>
+      <th>Registro</th><th>IDs</th><th>Descrição</th><th>Propriedade</th></tr></thead><tbody>${itens.map(i => `<tr>
+      <td class="mono">${esc(i.registro || '')}</td><td class="mono">${esc(i.codigo || '—')}</td><td>${esc(i.descricao)}${i.acessorio ? ' <small>(acessório)</small>' : ''}${i.danos ? `<br><small>Danos: ${esc(i.danos)}</small>` : ''}</td>
+      <td>${i.tipo_bem === 'comodato' ? `${esc(i.organizacao || 'Comodato')}${i.numero_patrimonio ? `, nº ${esc(i.numero_patrimonio)}` : ''}` : 'NeuroDynamics PD&amp;I'}</td></tr>`).join('')}</tbody></table></div>
+    <p class="tabela-t">Aprovações registradas no SOMA</p>${apr.length ? `<ul class="lista">${apr.map(([q, em, papel]) => `<li>${esc(q || '—')} (${papel}), em ${esc(momento(em))}</li>`).join('')}</ul>` : '<p class="vazio">—</p>'}
+    ${dd.motivo ? `<p class="tabela-t">Finalidade</p><p>${esc(dd.motivo)}</p>` : ''}
+    <p class="dica">O manifesto não tem assinatura: o pedido, as aprovações, a saída e o retorno ficam registrados no SOMA. Esta consulta mostra a situação de agora.</p>`;
 }
 
 async function segundaVia(){
